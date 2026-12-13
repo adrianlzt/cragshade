@@ -51,7 +51,13 @@ class PickerActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val pad = (12 * resources.displayMetrics.density).toInt()
-        info = TextView(this).apply { setPadding(pad, pad, pad, pad / 2); setTextColor(Color.LTGRAY) }
+        val title = TextView(this).apply {
+            text = getString(R.string.picker_title)
+            textSize = 20f
+            setTextColor(Color.WHITE)
+            setPadding(pad, pad, pad, 0)
+        }
+        info = TextView(this).apply { setPadding(pad, pad / 2, pad, pad / 2); setTextColor(Color.LTGRAY) }
         toggle = Button(this).apply { setOnClickListener { showAll = !showAll; refresh() } }
         more = Button(this).apply {
             text = "Elegir más fotos"
@@ -92,13 +98,15 @@ class PickerActivity : Activity() {
         }
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
+            addView(title)
             addView(info)
             addView(buttons)
             addView(grid, LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f))
         }
         root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars())
-            v.setPadding(bars.left, 0, bars.right, bars.bottom)
+            // Sin barra de título propia: la de estado va encima del contenido (borde a borde).
+            v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             insets
         }
         setContentView(root)
@@ -163,9 +171,9 @@ class PickerActivity : Activity() {
     private fun refresh() {
         val panos = all.count { it.isPano }
         info.text = when {
-            all.isEmpty() -> "No veo ninguna foto. Dale a la app permiso para ver las fotos (Ajustes → Apps → CragShade → Permisos)."
-            showAll -> "Todas las fotos (" + all.size + "). Las esféricas completas son 2:1."
-            else -> "Fotos esféricas (2:1) de la galería: " + panos + ". ¿No está la tuya? «Ver todas»."
+            all.isEmpty() -> "No veo ninguna foto guardada en el móvil. Si están solo en la nube, usa «Google Fotos». Si no, dale permiso para ver las fotos (Ajustes → Apps → CragShade → Permisos)."
+            showAll -> "Fotos JPEG guardadas en el móvil: " + all.size + ". Si la tuya solo está en la nube (Google Fotos liberó espacio), usa «Google Fotos»."
+            else -> "Fotos esféricas (2:1) guardadas en el móvil: " + panos + " de " + all.size + ". ¿No está la tuya? «Ver todas» o «Google Fotos»."
         }
         toggle.text = if (showAll) "Solo 360" else "Ver todas"
         toggle.visibility = if (all.isEmpty()) View.GONE else View.VISIBLE
