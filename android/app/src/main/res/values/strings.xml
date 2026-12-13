@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CragShade</string>
+    <string name="share_label">Subir a CragShade</string>
+    <string name="picker_title">Elige una foto 360</string>
+</resources>

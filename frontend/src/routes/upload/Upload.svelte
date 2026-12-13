@@ -1,11 +1,13 @@
 <script lang="ts">
-  import { onDestroy } from 'svelte'
+  import { onDestroy, onMount } from 'svelte'
   import { push } from 'svelte-spa-router'
   import { createPhoto, type OrientationMethod } from '../../lib/api'
   import { looksEquirectangular, readPhotoMeta, type PhotoMeta } from '../../lib/exif'
   import { cardinal, norm360 } from '../../lib/heading'
   import { cardinalMarkers, sunMarker, sunPathMarkers } from '../../lib/overlays'
   import Pano from '../../lib/Pano.svelte'
+  import AndroidAppNote from '../../lib/AndroidAppNote.svelte'
+  import { androidBrowser, inApp } from '../../lib/androidApp'
   import { sunPath, sunPosition } from '../../lib/sun'
   import { dateToZoned, formatMinutes, parseExifDate, tzFor, zonedToDate } from '../../lib/time'
   import LocationPicker from './LocationPicker.svelte'
@@ -57,7 +59,26 @@
 
   async function pickFile(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0]
-    if (!f) return
+    if (f) await useFile(f)
+  }
+
+  // La app de Android, al recibir una foto por «Compartir», abre #/upload?shared=… y la sirve en esta URL.
+  onMount(() => {
+    if (!inApp() || !/[?&]shared=/.test(location.hash)) return
+    busy = true
+    fetch('/__app/shared.jpg')
+      .then((r) => {
+        if (!r.ok) throw new Error('No se pudo leer la foto compartida')
+        return r.blob()
+      })
+      .then((b) => useFile(new File([b], 'compartida.jpg', { type: 'image/jpeg', lastModified: Date.now() })))
+      .catch((err) => {
+        error = (err as Error).message
+        busy = false
+      })
+  })
+
+  async function useFile(f: File) {
     error = ''
     busy = true
     if (url) URL.revokeObjectURL(url)
@@ -174,6 +195,7 @@
         <input type="file" accept="image/jpeg" onchange={pickFile} disabled={busy} />
         <span class="primary button">{busy ? 'Leyendo…' : 'Elegir foto'}</span>
       </label>
+      {#if androidBrowser()}<AndroidAppNote />{/if}
     {:else if step === 'details'}
       <div class="form">
         <label>Tu alias <input bind:value={alias} maxlength="40" autocomplete="nickname" /></label>
@@ -185,6 +207,7 @@
               La foto no trae ubicación: muchos móviles (Android sobre todo) la borran al subir fotos desde el navegador.
               Usamos la ubicación actual del móvil; si no estás en la pared, mueve el punto.
             </p>
+            {#if androidBrowser()}<AndroidAppNote missing />{/if}
           {/if}
           <LocationPicker bind:lat bind:lon autoLocate={meta?.lat == null} />
         </fieldset>

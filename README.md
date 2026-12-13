@@ -56,6 +56,27 @@ Se guardan el método y el error estimado, que se muestran en el visor.
   pero no está documentado).
 - Photo Spheres parciales reales de Android (recorte GPano).
 
+## App Android (`android/`)
+
+Android (10+) borra el GPS del EXIF de las fotos que entrega a un navegador: el selector de fotos del sistema
+siempre la quita, y abrir una foto de MediaStore sin `ACCESS_MEDIA_LOCATION` + `MediaStore.setRequireOriginal`
+también. Por eso la web no ve la ubicación de las fotos subidas desde Chrome en Android (en iPhone y escritorio sí).
+
+La app es la web en un WebView (`MainActivity.kt`) con dos añadidos:
+- El `<input type=file>` abre una galería propia leída de MediaStore (`PickerActivity.kt`, por defecto solo fotos 2:1),
+  que copia el original con su ubicación a la caché y se lo entrega a la web (`OriginalPhotos.kt`). Todo el flujo de
+  subida (orientar, publicar) es el de la web, sin duplicar nada.
+- «Compartir» una foto desde la galería → abre `#/upload?shared=…` y la web la recoge de `/__app/shared.jpg`, que
+  intercepta la app.
+- Añade `CragShadeApp/<versión>` al user agent; la web oculta entonces los avisos de «bájate la app»
+  (`frontend/src/lib/androidApp.ts`). En navegadores Android se ofrece el APK, sobre todo si la foto llega sin GPS.
+
+Compilar: `android/build-release.sh` (SDK en `~/Android/Sdk`, JDK 17) deja el APK firmado en
+`frontend/public/cragshade.apk`, que la web sirve en `/cragshade.apk` (va en el repo; ~60 KB). Subir `versionCode` en
+`android/app/build.gradle.kts` al publicar otra versión. Keystore en `~/.local/share/cragshade/release.jks` (contraseña
+al lado en `keystore-password` y en gopass `cragshade/apk-signing`; copia del keystore en gopass
+`cragshade/apk-keystore-b64`): sin él no se pueden publicar actualizaciones que instalen encima.
+
 ## Despliegue (k3s de Oracle)
 
 - Cada push a `main` pasa los tests y publica `ghcr.io/adrianlzt/cragshade:{main,<sha>}` (arm64) con

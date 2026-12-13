@@ -1,6 +1,7 @@
 <script lang="ts">
   import { onMount } from 'svelte'
   import { listPhotos } from '../lib/api'
+  import { androidBrowser } from '../lib/androidApp'
   import { baseMap, dotIcon, L } from '../lib/leaflet'
 
   const VIEW_KEY = 'cragshade.mapView'
@@ -65,6 +66,7 @@
 <div class="screen">
   <header class="bar">
     <strong class="brand">☀ CragShade</strong>
+    {#if androidBrowser()}<a class="app-link" href="#/app">App Android</a>{/if}
     <small>{count == null ? '' : `${count} ${count === 1 ? 'foto' : 'fotos'}`}</small>
   </header>
   <div class="map" bind:this={el}></div>
@@ -87,6 +89,10 @@
   }
   .brand {
     flex: 1;
+  }
+  .app-link {
+    font-size: 0.85rem;
+    margin-right: 0.75rem;
   }
   .fabs {
     position: absolute;

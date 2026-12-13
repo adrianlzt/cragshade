@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Sol medio tapado por una pared: luz y sombra. Zona segura del icono adaptativo: 66 dp centrales. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:fillColor="#F5B841"
+        android:pathData="M62,44m-14,0a14,14 0,1 1,28 0a14,14 0,1 1,-28 0" />
+    <path
+        android:fillColor="#D9E2EA"
+        android:pathData="M28,78 L44,40 L52,52 L58,46 L80,78 Z" />
+    <path
+        android:fillColor="#8FA3B5"
+        android:pathData="M44,40 L52,52 L48,78 L28,78 Z" />
+</vector>
