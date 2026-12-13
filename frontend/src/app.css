@@ -145,6 +145,10 @@ input[type='range'] {
   box-shadow: 0 4px 14px rgb(0 0 0 / 0.3);
   border: none;
 }
+.fab.live {
+  background: var(--panel);
+  color: var(--text);
+}
 .fab.secondary {
   width: 52px;
   padding: 0;

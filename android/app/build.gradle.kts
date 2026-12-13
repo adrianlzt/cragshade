@@ -15,8 +15,8 @@ android {
         // MediaStore.setRequireOriginal y ACCESS_MEDIA_LOCATION existen desde Android 10.
         minSdk = 29
         targetSdk = 35
-        versionCode = 5
-        versionName = "1.4"
+        versionCode = 6
+        versionName = "1.5"
         buildConfigField("String", "BASE_URL", "\"https://cragshade.k8s.adrianlzt.com\"")
     }
 

@@ -13,6 +13,7 @@ import android.os.Bundle
 import android.view.WindowInsets
 import android.widget.FrameLayout
 import android.webkit.GeolocationPermissions
+import android.webkit.PermissionRequest
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceRequest
@@ -39,6 +40,7 @@ class MainActivity : Activity() {
     private var geoOrigin: String? = null
     private var geoCallback: GeolocationPermissions.Callback? = null
     private var pendingMedia: (() -> Unit)? = null
+    private var cameraRequest: PermissionRequest? = null
 
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -199,6 +201,11 @@ class MainActivity : Activity() {
                 pendingMedia?.invoke()
                 pendingMedia = null
             }
+            REQ_CAMERA -> {
+                val req = cameraRequest
+                cameraRequest = null
+                if (granted(Manifest.permission.CAMERA)) req?.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE)) else req?.deny()
+            }
             REQ_GEO -> {
                 val ok = grantResults.any { it == PackageManager.PERMISSION_GRANTED }
                 geoCallback?.invoke(geoOrigin, ok, false)
@@ -247,6 +254,22 @@ class MainActivity : Activity() {
             return true
         }
 
+        // Cámara para el modo live (getUserMedia), solo para nuestra web.
+        override fun onPermissionRequest(request: PermissionRequest) {
+            val wantsVideo = PermissionRequest.RESOURCE_VIDEO_CAPTURE in request.resources
+            if (request.origin.host != base.host || !wantsVideo) {
+                request.deny()
+                return
+            }
+            if (granted(Manifest.permission.CAMERA)) {
+                request.grant(arrayOf(PermissionRequest.RESOURCE_VIDEO_CAPTURE))
+                return
+            }
+            cameraRequest?.deny()
+            cameraRequest = request
+            requestPermissions(arrayOf(Manifest.permission.CAMERA), REQ_CAMERA)
+        }
+
         override fun onGeolocationPermissionsShowPrompt(origin: String, callback: GeolocationPermissions.Callback) {
             val perms = arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION)
             if (perms.any { granted(it) }) {
@@ -263,6 +286,7 @@ class MainActivity : Activity() {
         private const val REQ_PICK = 1
         private const val REQ_MEDIA = 2
         private const val REQ_GEO = 3
+        private const val REQ_CAMERA = 4
         const val SHARED_NAME = "compartida.jpg"
     }
 }

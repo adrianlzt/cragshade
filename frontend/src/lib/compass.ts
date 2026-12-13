@@ -64,14 +64,21 @@ function nativeCompass(): NativeCompassBridge | null {
   }
 }
 
+/** Chrome también tiene ya DeviceOrientationEvent.requestPermission: se mira el sistema, no esa función. */
 export function isIOS(): boolean {
-  return typeof (DeviceOrientationEvent as unknown as { requestPermission?: unknown }).requestPermission === 'function'
+  const ua = navigator.userAgent
+  return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)
 }
+
+// Se escuchan los dos eventos y se decide por lo que trae cada uno: iOS da webkitCompassHeading en
+// «deviceorientation»; Android da alpha absoluto en «deviceorientationabsolute» (y relativo en el otro).
+const EVENTS = ['deviceorientation', 'deviceorientationabsolute'] as const
 
 /** En iOS hay que llamarlo desde un gesto del usuario (click). */
 export async function requestCompassPermission(): Promise<boolean> {
   const DOE = DeviceOrientationEvent as unknown as { requestPermission?: () => Promise<string> }
-  if (typeof DOE.requestPermission !== 'function') return true
+  // Solo iOS lo necesita; Chrome también tiene la función y puede contestar «denied» aunque los eventos lleguen.
+  if (!isIOS() || typeof DOE.requestPermission !== 'function') return true
   try {
     return (await DOE.requestPermission()) === 'granted'
   } catch {
@@ -85,7 +92,6 @@ export async function requestCompassPermission(): Promise<boolean> {
  */
 export function startCompass(lat: number, lon: number, onReading: (r: CompassReading) => void): () => void {
   const decl = declination(lat, lon)
-  const ios = isIOS()
 
   const handler = (ev: Event) => {
     const e = ev as IOSOrientationEvent
@@ -93,8 +99,7 @@ export function startCompass(lat: number, lon: number, onReading: (r: CompassRea
     let magnetic: number
     let flat: boolean
     let accuracy: number | null = null
-    if (ios) {
-      if (e.webkitCompassHeading == null) return
+    if (e.webkitCompassHeading != null) {
       magnetic = e.webkitCompassHeading
       accuracy = e.webkitCompassAccuracy ?? null
       flat = Math.abs(e.beta) < 45
@@ -107,13 +112,43 @@ export function startCompass(lat: number, lon: number, onReading: (r: CompassRea
     onReading({ magnetic, heading: norm360(magnetic + decl), accuracy, flat, beta: e.beta, t: performance.now() })
   }
 
-  const type = ios ? 'deviceorientation' : 'deviceorientationabsolute'
-  window.addEventListener(type, handler)
+  EVENTS.forEach((t) => window.addEventListener(t, handler))
   // En la app Android el WebView no da este evento: lo genera la app con el sensor del sistema.
   const native = nativeCompass()
   native?.startCompass()
   return () => {
-    window.removeEventListener(type, handler)
+    EVENTS.forEach((t) => window.removeEventListener(t, handler))
+    native?.stopCompass()
+  }
+}
+
+export interface Orientation {
+  /** Ángulos W3C con alpha respecto al norte magnético. */
+  alpha: number
+  beta: number
+  gamma: number
+}
+
+/**
+ * Orientación completa del móvil (para el modo live). Devuelve la función para pararla.
+ * iOS no da alpha absoluto: se saca de webkitCompassHeading (rumbo de la cámara con el móvil en vertical).
+ */
+export function startOrientation(onReading: (o: Orientation) => void): () => void {
+  const handler = (ev: Event) => {
+    const e = ev as IOSOrientationEvent
+    if (e.beta == null || e.gamma == null) return
+    if (e.webkitCompassHeading != null) {
+      onReading({ alpha: norm360(360 - e.webkitCompassHeading), beta: e.beta, gamma: e.gamma })
+    } else {
+      if (e.alpha == null || !e.absolute) return
+      onReading({ alpha: e.alpha, beta: e.beta, gamma: e.gamma })
+    }
+  }
+  EVENTS.forEach((t) => window.addEventListener(t, handler))
+  const native = nativeCompass()
+  native?.startCompass()
+  return () => {
+    EVENTS.forEach((t) => window.removeEventListener(t, handler))
     native?.stopCompass()
   }
 }

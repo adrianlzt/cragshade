@@ -73,6 +73,7 @@
   {#if error}<p class="toast">{error}</p>{/if}
   <div class="fabs">
     <button type="button" class="fab secondary" onclick={locate} aria-label="Mi ubicación">◎</button>
+    <a class="fab live" href="#/live" aria-label="Sol en directo con la cámara">☀ Live</a>
     <a class="fab" href="#/upload">＋ Subir foto 360</a>
   </div>
 </div>
