@@ -141,3 +141,21 @@ def test_make_derivatives_peak_memory(tmp_path):
     # 9000x4500 RGB = 121 MB por copia: con dos o más copias completas superaría los 230 MB.
     assert int(out.stdout) < 200
     assert web.exists() and thumb.exists()
+
+
+def test_patch_photo(client):
+    from app import db
+
+    pid = upload(client, jpeg(6000, 3000)).json()["id"]
+    r = client.patch(f"/api/photos/{pid}", json={"lat": 39.7765, "lon": 2.857, "heading_true": -30, "orientation_method": "compass"})
+    assert r.status_code == 200, r.text
+    p = r.json()
+    assert (p["lat"], p["lon"], p["heading_true"], p["orientation_method"]) == (39.7765, 2.857, 330, "compass")
+    assert p["alias"] == "ana"
+    with db.connect() as conn:
+        edit = conn.execute("SELECT before, after FROM photo_edits WHERE photo_id = ?", [pid]).fetchone()
+    assert json.loads(edit["before"])["lat"] == 40.5
+    assert client.patch(f"/api/photos/{pid}", json={"lat": 138.38}).status_code == 422
+    assert client.patch(f"/api/photos/{pid}", json={"alias": "  "}).status_code == 422
+    assert client.patch(f"/api/photos/{pid}", json={"lat": None}).status_code == 422
+    assert client.patch("/api/photos/nope", json={"lat": 1}).status_code == 404

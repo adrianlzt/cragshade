@@ -8,6 +8,7 @@
   const routes = {
     '/': MapView,
     '/photo/:id': PanoView,
+    '/photo/:id/edit': Upload,
     '/upload': Upload,
     '/app': AppInfo,
     '*': MapView,

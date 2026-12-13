@@ -76,6 +76,9 @@
         <strong>Cargando…</strong>
       {/if}
     </div>
+    {#if photo}
+      <a class="edit button" href={`#/photo/${photo.id}/edit`} title="Corregir ubicación u orientación">Corregir</a>
+    {/if}
   </header>
 
   {#if error}
@@ -118,6 +121,14 @@
   .title {
     display: grid;
     min-width: 0;
+    flex: 1;
+  }
+  .edit {
+    margin-left: auto;
+    font-size: 0.85rem;
+    padding: 0.3rem 0.6rem;
+    text-decoration: none;
+    white-space: nowrap;
   }
   .title small {
     opacity: 0.75;

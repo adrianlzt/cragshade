@@ -100,6 +100,35 @@ export async function uploadFile(file: File, onProgress?: (sent: number, total: 
   return upload_id
 }
 
+export type PhotoPatch = Partial<
+  Pick<
+    Photo,
+    | 'alias'
+    | 'wall_name'
+    | 'lat'
+    | 'lon'
+    | 'captured_at'
+    | 'tz'
+    | 'heading_true'
+    | 'orientation_method'
+    | 'orientation_residual_deg'
+    | 'compass_accuracy_deg'
+  >
+>
+
+/** Corrige una foto ya subida (cualquiera puede; el servidor guarda el historial). */
+export async function updatePhoto(id: string, patch: PhotoPatch): Promise<Photo> {
+  return withRetry(async () =>
+    check(
+      await fetch(`/api/photos/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(patch),
+      }),
+    ),
+  )
+}
+
 export async function createPhoto(p: NewPhoto, onProgress?: (sent: number, total: number) => void): Promise<Photo> {
   const form = new FormData()
   for (const [k, v] of Object.entries(p)) {

@@ -9,6 +9,7 @@ from datetime import UTC, datetime
 from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from pydantic import BaseModel, Field
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from PIL import UnidentifiedImageError
@@ -228,6 +229,52 @@ def create_photo(
             f"INSERT INTO photos ({', '.join(row)}) VALUES ({', '.join('?' * len(row))})",
             list(row.values()),
         )
+    return get_photo(photo_id)
+
+
+class PhotoPatch(BaseModel):
+    """Corrección de una foto ya subida. Sin autenticación (cualquiera puede corregir); queda el historial."""
+
+    alias: str | None = Field(None, min_length=1, max_length=40)
+    wall_name: str | None = Field(None, min_length=1, max_length=80)
+    lat: float | None = Field(None, ge=-90, le=90)
+    lon: float | None = Field(None, ge=-180, le=180)
+    captured_at: str | None = None
+    tz: str | None = None
+    heading_true: float | None = None
+    orientation_method: Literal["sun", "compass", "exif", "manual"] | None = None
+    orientation_residual_deg: float | None = None
+    compass_accuracy_deg: float | None = None
+
+
+@app.patch("/api/photos/{photo_id}")
+def update_photo(photo_id: str, patch: PhotoPatch):
+    changes = patch.model_dump(exclude_unset=True)
+    for key in ("alias", "wall_name"):
+        if key in changes:
+            if changes[key] is None or not changes[key].strip():
+                raise HTTPException(422, f"{key} no puede estar vacío")
+            changes[key] = changes[key].strip()
+    for key in ("lat", "lon", "heading_true", "orientation_method"):
+        if key in changes and changes[key] is None:
+            raise HTTPException(422, f"{key} no puede estar vacío")
+    if "heading_true" in changes:
+        changes["heading_true"] %= 360
+    with db.connect() as conn:
+        row = conn.execute("SELECT * FROM photos WHERE id = ?", [photo_id]).fetchone()
+        if not row:
+            raise HTTPException(404, "Foto no encontrada")
+        if changes:
+            # Lo que había antes, por si alguien estropea una foto y hay que volver atrás.
+            before = {k: row[k] for k in changes}
+            conn.execute(
+                "INSERT INTO photo_edits (photo_id, edited_at, before, after) VALUES (?, ?, ?, ?)",
+                [photo_id, datetime.now(UTC).isoformat(), json.dumps(before), json.dumps(changes)],
+            )
+            conn.execute(
+                f"UPDATE photos SET {', '.join(f'{k} = ?' for k in changes)} WHERE id = ?",
+                [*changes.values(), photo_id],
+            )
     return get_photo(photo_id)
 
 

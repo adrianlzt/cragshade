@@ -1,7 +1,7 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
   import { push } from 'svelte-spa-router'
-  import { createPhoto, type OrientationMethod } from '../../lib/api'
+  import { createPhoto, getPhoto, updatePhoto, type OrientationMethod, type Photo } from '../../lib/api'
   import { looksEquirectangular, readPhotoMeta, type PhotoMeta } from '../../lib/exif'
   import { cardinal, norm360 } from '../../lib/heading'
   import { cardinalMarkers, sunMarker, sunPathMarkers } from '../../lib/overlays'
@@ -15,6 +15,11 @@
   import OrientSun from './OrientSun.svelte'
 
   const ALIAS_KEY = 'cragshade.alias'
+
+  // Con /photo/:id/edit se corrige una foto ya subida: mismos pasos, sin elegir fichero.
+  let { params = {} }: { params?: { id?: string } } = $props()
+  const editId = params.id ?? null
+  let original = $state<Photo | null>(null)
 
   type Step = 'photo' | 'details' | 'orient' | 'verify'
   let step = $state<Step>('photo')
@@ -56,6 +61,7 @@
   })
   const captureSun = $derived(capturedAt && lat != null && lon != null ? sunPosition(capturedAt, lat, lon) : null)
   const finalHeading = $derived(norm360(heading + adjust))
+  const panoData = $derived(meta?.panoData ?? original?.pano_data ?? null)
 
   async function pickFile(e: Event) {
     const f = (e.currentTarget as HTMLInputElement).files?.[0]
@@ -63,6 +69,60 @@
   }
 
   // La app de Android, al recibir una foto por «Compartir», abre #/upload?shared=… y la sirve en esta URL.
+  onMount(() => {
+    if (!editId) return
+    busy = true
+    getPhoto(editId)
+      .then((p) => {
+        original = p
+        alias = p.alias
+        wallName = p.wall_name
+        lat = p.lat
+        lon = p.lon
+        url = p.web_url
+        const z = dateToZoned(p.captured_at ? new Date(p.captured_at) : new Date(), p.tz ?? tzFor(p.lat, p.lon))
+        day = z.day
+        time = formatMinutes(z.minutes)
+        heading = p.heading_true
+        method = p.orientation_method
+        residual = p.orientation_residual_deg
+        accuracy = p.compass_accuracy_deg
+        step = 'details'
+      })
+      .catch((err) => (error = `No se pudo cargar la foto: ${(err as Error).message}`))
+      .finally(() => (busy = false))
+  })
+
+  function keepOrientation() {
+    if (!original) return
+    setOrientation(original.heading_true, original.orientation_method, original.orientation_residual_deg, original.compass_accuracy_deg)
+  }
+
+  async function saveEdit() {
+    if (!editId || lat == null || lon == null) return
+    busy = true
+    error = ''
+    try {
+      await updatePhoto(editId, {
+        alias: alias.trim(),
+        wall_name: wallName.trim(),
+        lat,
+        lon,
+        captured_at: capturedAt?.toISOString() ?? null,
+        tz,
+        heading_true: finalHeading,
+        orientation_method: method,
+        orientation_residual_deg: residual != null ? Math.max(residual, Math.abs(adjust)) : null,
+        compass_accuracy_deg: accuracy,
+      })
+      push(`/photo/${editId}`)
+    } catch (err) {
+      error = `No se pudo guardar: ${(err as Error).message}`
+    } finally {
+      busy = false
+    }
+  }
+
   onMount(() => {
     if (!inApp() || !/[?&]shared=/.test(location.hash)) return
     busy = true
@@ -149,7 +209,7 @@
     }
   }
 
-  onDestroy(() => url && URL.revokeObjectURL(url))
+  onDestroy(() => url.startsWith('blob:') && URL.revokeObjectURL(url))
 
   const detailsOk = $derived(alias.trim() && wallName.trim() && lat != null && lon != null && capturedAt)
 
@@ -163,18 +223,20 @@
       : [],
   )
 
-  const STEPS: [Step, string][] = [
-    ['photo', 'Foto'],
-    ['details', 'Datos'],
-    ['orient', 'Orientar'],
-    ['verify', 'Comprobar'],
-  ]
+  const STEPS: [Step, string][] = (
+    [
+      ['photo', 'Foto'],
+      ['details', 'Datos'],
+      ['orient', 'Orientar'],
+      ['verify', 'Comprobar'],
+    ] as [Step, string][]
+  ).filter(([s]) => !editId || s !== 'photo')
 </script>
 
 <div class="screen scroll">
   <header class="bar">
-    <a href="#/" class="back" aria-label="Cancelar">✕</a>
-    <strong>Subir foto 360</strong>
+    <a href={editId ? `#/photo/${editId}` : '#/'} class="back" aria-label="Cancelar">✕</a>
+    <strong>{editId ? 'Corregir foto' : 'Subir foto 360'}</strong>
   </header>
 
   <ol class="steps">
@@ -186,7 +248,9 @@
   <main class="content">
     {#if error}<p class="warn">{error}</p>{/if}
 
-    {#if step === 'photo'}
+    {#if step === 'photo' && editId}
+      <p>{busy ? 'Cargando la foto…' : ''}</p>
+    {:else if step === 'photo'}
       <p>
         Elige una <strong>foto esférica</strong> (Photo Sphere / panorámica 360) hecha desde la pared. Mejor si en la foto
         se ve el sol: así podremos orientarla con mucha precisión.
@@ -202,14 +266,16 @@
         <label>Pared / sector <input bind:value={wallName} maxlength="80" placeholder="p. ej. La Pedriza · El Yelmo" /></label>
         <fieldset>
           <legend>Ubicación {meta?.lat != null ? '(de la foto)' : ''}</legend>
-          {#if meta?.lat == null}
+          {#if editId}
+            <p class="muted">Arrastra el punto al sitio exacto desde donde se hizo la foto.</p>
+          {:else if meta?.lat == null}
             <p class="muted">
               La foto no trae ubicación: muchos móviles (Android sobre todo) la borran al subir fotos desde el navegador.
               Usamos la ubicación actual del móvil; si no estás en la pared, mueve el punto.
             </p>
             {#if androidBrowser()}<AndroidAppNote missing />{/if}
           {/if}
-          <LocationPicker bind:lat bind:lon autoLocate={meta?.lat == null} />
+          <LocationPicker bind:lat bind:lon autoLocate={!editId && meta?.lat == null} />
         </fieldset>
         <fieldset>
           <legend>Fecha y hora de la foto <small>(hora local de la pared, {tz})</small></legend>
@@ -217,10 +283,14 @@
             <input type="date" bind:value={day} />
             <input type="time" bind:value={time} />
           </div>
-          {#if !meta?.dateRaw}<p class="warn">La foto no trae fecha; revisa que sea correcta.</p>{/if}
+          {#if !editId && !meta?.dateRaw}<p class="warn">La foto no trae fecha; revisa que sea correcta.</p>{/if}
         </fieldset>
         <div class="row end">
-          <button type="button" onclick={() => (step = 'photo')}>Atrás</button>
+          {#if editId}
+            <a class="button" href={`#/photo/${editId}`}>Cancelar</a>
+          {:else}
+            <button type="button" onclick={() => (step = 'photo')}>Atrás</button>
+          {/if}
           <button type="button" class="primary" disabled={!detailsOk} onclick={() => (step = 'orient')}>Siguiente</button>
         </div>
       </div>
@@ -233,16 +303,22 @@
         {#if captureSun.altitude < 0}
           <p class="warn">A la hora de la foto ({time}) el sol estaba bajo el horizonte. Usa la brújula o revisa la hora.</p>
         {:else}
-          <OrientSun src={url} panoData={meta?.panoData ?? null} sun={captureSun} ondone={(h) => setOrientation(h, 'sun', 2)} />
+          <OrientSun src={url} panoData={panoData} sun={captureSun} ondone={(h) => setOrientation(h, 'sun', 2)} />
         {/if}
       {:else}
         <OrientCompass
           src={url}
-          panoData={meta?.panoData ?? null}
+          panoData={panoData}
           {lat}
           {lon}
           ondone={(h, res, acc) => setOrientation(h, 'compass', res, acc)}
         />
+      {/if}
+      {#if original}
+        <p class="muted">
+          Ahora mira a {original.heading_true.toFixed(0)}° ({cardinal(original.heading_true)}).
+          <button type="button" class="link" onclick={keepOrientation}>Mantener la orientación actual</button>
+        </p>
       {/if}
       {#if meta?.poseHeading != null}
         <p class="muted">
@@ -259,7 +335,7 @@
         falta, ajusta un poco.
       </p>
       <div class="pano-box">
-        <Pano src={url} panoData={meta?.panoData ?? null} markers={verifyMarkers} />
+        <Pano src={url} panoData={panoData} markers={verifyMarkers} />
       </div>
       <label>
         Ajuste fino: {adjust > 0 ? '+' : ''}{adjust}° → el centro mira a {finalHeading.toFixed(0)}° ({cardinal(finalHeading)})
@@ -270,7 +346,11 @@
       {/if}
       <div class="row end">
         <button type="button" onclick={() => (step = 'orient')}>Atrás</button>
-        <button type="button" class="primary" disabled={busy} onclick={submit}>{busy ? `Subiendo…${progress}` : 'Publicar'}</button>
+        {#if editId}
+          <button type="button" class="primary" disabled={busy} onclick={saveEdit}>{busy ? 'Guardando…' : 'Guardar cambios'}</button>
+        {:else}
+          <button type="button" class="primary" disabled={busy} onclick={submit}>{busy ? `Subiendo…${progress}` : 'Publicar'}</button>
+        {/if}
       </div>
     {/if}
   </main>

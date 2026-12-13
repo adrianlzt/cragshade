@@ -26,6 +26,13 @@ CREATE TABLE IF NOT EXISTS photos (
     created_at TEXT NOT NULL
 );
 CREATE INDEX IF NOT EXISTS photos_latlon ON photos (lat, lon);
+CREATE TABLE IF NOT EXISTS photo_edits (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    photo_id TEXT NOT NULL,
+    edited_at TEXT NOT NULL,
+    before TEXT NOT NULL,
+    after TEXT NOT NULL
+);
 """
 
 
