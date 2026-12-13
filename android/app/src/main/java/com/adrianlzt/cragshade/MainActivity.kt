@@ -147,8 +147,8 @@ class MainActivity : Activity() {
     }
 
     private fun toastLocation(copy: OriginalPhotos.Copy) {
-        val text = if (copy.hasLocation) "Ubicación de la foto: " + OriginalPhotos.describe(copy.file)
-        else "La foto no tiene ubicación guardada: tendrás que marcarla en el mapa (" + OriginalPhotos.describe(copy.file) + ")"
+        val text = if (copy.hasLocation) "Foto con ubicación"
+        else "La foto no tiene ubicación guardada: tendrás que marcarla en el mapa"
         Toast.makeText(this, text, Toast.LENGTH_LONG).show()
     }
 

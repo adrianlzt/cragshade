@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { locationFromRaw, parseXmpCoord } from './exif'
+import { dmsCoord, locationFromRaw, parseXmpCoord } from './exif'
 
 describe('ubicación de la foto', () => {
   it('usa el GPS del EXIF si lo hay', () => {
@@ -16,6 +16,16 @@ describe('ubicación de la foto', () => {
     const ns = locationFromRaw({ exif: { GPSLatitude: '33,51,25.2S', GPSLongitude: '151,12,36E' } }, null)
     expect(ns.lat).toBeCloseTo(-33.857, 3)
     expect(ns.lon).toBeCloseTo(151.21, 3)
+  })
+  it('corrige los segundos mal guardados de las Photo Sphere del Pixel', () => {
+    // Valores reales de una PHOTOSPHERE del Pixel 7: 39/1,46/1,355008000/1000 N y 2/1,51/1,250092000/1000 E.
+    const loc = locationFromRaw(
+      { GPSLatitude: [39, 46, 355008], GPSLatitudeRef: 'N', GPSLongitude: [2, 51, 250092], GPSLongitudeRef: 'E' },
+      { latitude: 138.38, longitude: 72.32 },
+    )
+    expect(loc.lat).toBeCloseTo(39.77653, 4)
+    expect(loc.lon).toBeCloseTo(2.85695, 4)
+    expect(dmsCoord(['40/1', '25/1', '48/100'], 'S')).toBeCloseTo(-40.41680, 4)
   })
   it('sin ubicación → null', () => {
     expect(locationFromRaw({}, null)).toEqual({ lat: null, lon: null })

@@ -58,8 +58,34 @@ function rational(v: unknown): number | null {
   return num(v)
 }
 
-/** Ubicación: la del EXIF (exifr.gps) y, si no hay, la del XMP (exif:GPSLatitude / exif:GPSLongitude). */
+/**
+ * Grados, minutos y segundos del EXIF ([39, 46, 35.5]) a grados decimales. Las Photo Sphere del Pixel guardan los
+ * segundos con el denominador mal (355008000/1000 en vez de /10000000 → 355008 «segundos»), así que un minuto o
+ * segundo ≥ 60 se divide por 10 hasta que vuelve a tener sentido.
+ */
+export function dmsCoord(v: unknown, ref: unknown): number | null {
+  if (!Array.isArray(v) || v.length === 0) return null
+  const parts = v.map(rational)
+  if (parts.some((p) => p == null || p < 0)) return null
+  const [d, m = 0, s = 0] = (parts as number[]).map((p, i) => {
+    if (i === 0) return p
+    while (p >= 60) p /= 10
+    return p
+  })
+  const value = d + m / 60 + s / 3600
+  if (!Number.isFinite(value)) return null
+  return typeof ref === 'string' && /^[SW]/i.test(ref) ? -value : value
+}
+
+const inRange = (lat: number | null, lon: number | null) =>
+  lat != null && lon != null && Math.abs(lat) <= 90 && Math.abs(lon) <= 180
+
+/** Ubicación: la del EXIF y, si no hay, la del XMP (exif:GPSLatitude / exif:GPSLongitude). */
 export function locationFromRaw(raw: Raw, gps: { latitude: number; longitude: number } | null | undefined) {
+  // Primero los grados/minutos/segundos en bruto, que se pueden corregir (ver dmsCoord).
+  const dLat = dmsCoord(raw.GPSLatitude, raw.GPSLatitudeRef)
+  const dLon = dmsCoord(raw.GPSLongitude, raw.GPSLongitudeRef)
+  if (inRange(dLat, dLon) && !(dLat === 0 && dLon === 0)) return { lat: dLat, lon: dLon }
   if (
     gps &&
     Number.isFinite(gps.latitude) &&
