@@ -60,7 +60,13 @@ function rational(v: unknown): number | null {
 
 /** Ubicación: la del EXIF (exifr.gps) y, si no hay, la del XMP (exif:GPSLatitude / exif:GPSLongitude). */
 export function locationFromRaw(raw: Raw, gps: { latitude: number; longitude: number } | null | undefined) {
-  if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+  if (
+    gps &&
+    Number.isFinite(gps.latitude) &&
+    Number.isFinite(gps.longitude) &&
+    Math.abs(gps.latitude) <= 90 &&
+    Math.abs(gps.longitude) <= 180
+  ) {
     return { lat: gps.latitude, lon: gps.longitude }
   }
   const exifNs = raw.exif as Raw | undefined

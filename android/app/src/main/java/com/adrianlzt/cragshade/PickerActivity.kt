@@ -59,10 +59,22 @@ class PickerActivity : Activity() {
                 requestPermissions(arrayOf(Manifest.permission.READ_MEDIA_IMAGES, Manifest.permission.READ_MEDIA_VISUAL_USER_SELECTED), 1)
             }
         }
+        // Si la foto solo está en la nube, MediaStore no la ve: se la pedimos a Google Fotos, que entrega el original.
+        val photos = Button(this).apply {
+            text = "Google Fotos"
+            setOnClickListener {
+                val i = Intent(Intent.ACTION_GET_CONTENT).setType("image/jpeg").setPackage(GOOGLE_PHOTOS)
+                    .addCategory(Intent.CATEGORY_OPENABLE)
+                @Suppress("DEPRECATION")
+                try { startActivityForResult(i, REQ_PHOTOS) } catch (_: Exception) { visibility = View.GONE }
+            }
+            visibility = if (runCatching { packageManager.getPackageInfo(GOOGLE_PHOTOS, 0) }.isSuccess) View.VISIBLE else View.GONE
+        }
         val buttons = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END
             setPadding(pad, 0, pad, 0)
+            addView(photos)
             addView(more)
             addView(toggle)
         }
@@ -91,6 +103,21 @@ class PickerActivity : Activity() {
         }
         setContentView(root)
         load()
+    }
+
+    @Deprecated("Deprecated in Java")
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
+        @Suppress("DEPRECATION")
+        super.onActivityResult(requestCode, resultCode, data)
+        val uri = data?.data
+        if (requestCode != REQ_PHOTOS || resultCode != RESULT_OK || uri == null) return
+        val name = runCatching {
+            contentResolver.query(uri, arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null)?.use {
+                if (it.moveToFirst()) it.getString(0) else null
+            }
+        }.getOrNull() ?: "foto.jpg"
+        setResult(RESULT_OK, Intent().setData(uri).putExtra(EXTRA_NAME, name).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+        finish()
     }
 
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) = load()
@@ -182,5 +209,7 @@ class PickerActivity : Activity() {
 
     companion object {
         const val EXTRA_NAME = "name"
+        private const val REQ_PHOTOS = 10
+        private const val GOOGLE_PHOTOS = "com.google.android.apps.photos"
     }
 }

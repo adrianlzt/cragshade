@@ -11,6 +11,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.view.WindowInsets
+import android.widget.FrameLayout
 import android.webkit.GeolocationPermissions
 import android.webkit.ValueCallback
 import android.webkit.WebChromeClient
@@ -43,9 +44,13 @@ class MainActivity : Activity() {
         super.onCreate(savedInstanceState)
         web = WebView(this)
         web.setBackgroundColor(Color.parseColor("#1D2A36"))
-        setContentView(web)
-        // targetSdk 35 dibuja de borde a borde: dejamos sitio a las barras del sistema y al teclado.
-        web.setOnApplyWindowInsetsListener { v, insets ->
+        // targetSdk 35 dibuja de borde a borde: dejamos sitio a las barras del sistema y al teclado. El padding va
+        // en un contenedor porque el WebView no lo respeta.
+        val root = FrameLayout(this)
+        root.setBackgroundColor(Color.parseColor("#1D2A36"))
+        root.addView(web, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+        root.setOnApplyWindowInsetsListener { v, insets ->
             val bars = insets.getInsets(WindowInsets.Type.systemBars() or WindowInsets.Type.ime())
             v.setPadding(bars.left, bars.top, bars.right, bars.bottom)
             WindowInsets.CONSUMED
@@ -96,7 +101,7 @@ class MainActivity : Activity() {
                         Toast.makeText(this, "No se pudo leer la foto", Toast.LENGTH_LONG).show()
                         web.loadUrl(base.toString())
                     } else {
-                        if (!copy.hasLocation) toastNoLocation()
+                        toastLocation(copy)
                         val fragment = "/upload?shared=" + System.currentTimeMillis()
                         web.loadUrl(base.buildUpon().encodedFragment(fragment).build().toString())
                     }
@@ -130,7 +135,7 @@ class MainActivity : Activity() {
             OriginalPhotos.clear(this)
             val copy = OriginalPhotos.copy(this, uri, name)
             runOnUiThread {
-                if (copy != null && !copy.hasLocation) toastNoLocation()
+                if (copy != null) toastLocation(copy)
                 finishFileChooser(copy?.file)
             }
         }
@@ -141,8 +146,11 @@ class MainActivity : Activity() {
         fileCallback = null
     }
 
-    private fun toastNoLocation() =
-        Toast.makeText(this, "La foto no tiene ubicación guardada: tendrás que marcarla en el mapa", Toast.LENGTH_LONG).show()
+    private fun toastLocation(copy: OriginalPhotos.Copy) {
+        val text = if (copy.hasLocation) "Ubicación de la foto: " + OriginalPhotos.describe(copy.file)
+        else "La foto no tiene ubicación guardada: tendrás que marcarla en el mapa (" + OriginalPhotos.describe(copy.file) + ")"
+        Toast.makeText(this, text, Toast.LENGTH_LONG).show()
+    }
 
     // --- Permisos ---------------------------------------------------------------------------------------
 

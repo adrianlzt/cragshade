@@ -84,6 +84,19 @@ object OriginalPhotos {
         return null
     }
 
+    /** Resumen legible de la ubicación que trae el fichero (y los valores EXIF en bruto), para comprobarla. */
+    fun describe(file: File): String = try {
+        val exif = ExifInterface(file.absolutePath)
+        val ll = FloatArray(2)
+        val raw = "EXIF " + exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE) + " " +
+            exif.getAttribute(ExifInterface.TAG_GPS_LATITUDE_REF) + ", " +
+            exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE) + " " + exif.getAttribute(ExifInterface.TAG_GPS_LONGITUDE_REF) +
+            (if (hasXmpLocation(file)) "; con GPS en XMP" else "")
+        if (exif.getLatLong(ll)) String.format(java.util.Locale.ROOT, "%.5f, %.5f [%s]", ll[0], ll[1], raw) else raw
+    } catch (e: Exception) {
+        "no se pudo leer: $e"
+    }
+
     fun hasLocation(file: File): Boolean = try {
         val exif = ExifInterface(file.absolutePath)
         exif.getLatLong(FloatArray(2)) || hasXmpLocation(file)
