@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { coverFocal, project, rotateHeading, rotationMatrix } from './live'
+import { coverFocal, offsetToCenter, project, rotateHeading, rotationMatrix } from './live'
 
 const view = (alpha: number, beta: number, gamma = 0) => ({
   r: rotationMatrix(alpha, beta, gamma),
@@ -31,6 +31,20 @@ describe('proyección del modo live', () => {
     const v = view(0, 90)
     const p = project(10, 0, { ...v, r: rotateHeading(v.r, 10) })
     expect(p.x).toBeCloseTo(200, 6)
+  })
+  it('calibrar con el sol: el ajuste calculado lo pone en el centro', () => {
+    for (const [alpha, beta, gamma, sunAz, sunAlt] of [
+      [0, 90, 0, 25, 20],
+      [200, 110, 5, 150, 35],
+      [90, 80, -10, 300, 5],
+    ]) {
+      const r = rotationMatrix(alpha, beta, gamma)
+      const off = offsetToCenter(r, sunAz)
+      const p = project(sunAz, sunAlt, { r: rotateHeading(r, off), width: 400, height: 800, focal: 600, screenAngle: 0 })
+      expect(p.front).toBe(true)
+      // Con gamma ≠ 0 la vertical de la pantalla está algo girada: tolerancia de unos píxeles.
+      expect(Math.abs(p.x - 200)).toBeLessThan(gamma ? 60 : 1)
+    }
   })
   it('focal con object-fit: cover', () => {
     // Vídeo vertical 1080×1920 en una pantalla 400×800: escala 400/1080·… = max(0.37, 0.4167)

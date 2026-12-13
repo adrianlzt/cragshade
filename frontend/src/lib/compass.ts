@@ -51,6 +51,7 @@ export function cameraHeading(alpha: number, beta: number, gamma: number): { hea
 
 interface NativeCompassBridge {
   available(): boolean
+  accuracy?(): number
   startCompass(): void
   stopCompass(): void
 }
@@ -65,6 +66,17 @@ function nativeCompass(): NativeCompassBridge | null {
 }
 
 /** Chrome también tiene ya DeviceOrientationEvent.requestPermission: se mira el sistema, no esa función. */
+/** Precisión de la brújula que da Android a la app (0 = sin fiar … 3 = alta); null si no se sabe. */
+export function compassAccuracy(): number | null {
+  try {
+    const n = nativeCompass()
+    const a = n?.accuracy?.()
+    return typeof a === 'number' && a >= 0 ? a : null
+  } catch {
+    return null
+  }
+}
+
 export function isIOS(): boolean {
   const ua = navigator.userAgent
   return /iPad|iPhone|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1)

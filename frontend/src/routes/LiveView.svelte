@@ -1,10 +1,18 @@
 <script lang="ts">
   import { onDestroy, onMount } from 'svelte'
-  import { declination, requestCompassPermission, startOrientation } from '../lib/compass'
+  import {
+    CalibrationTracker,
+    compassAccuracy,
+    declination,
+    requestCompassPermission,
+    startCompass,
+    startOrientation,
+  } from '../lib/compass'
   import { cardinal } from '../lib/heading'
   import {
     coverFocal,
     edgePoint,
+    offsetToCenter,
     project,
     rotateHeading,
     rotationMatrix,
@@ -40,6 +48,13 @@
   let fov = $state(load(FOV_KEY, 66))
   let offset = $state(load(OFFSET_KEY, 0))
   let gotOrientation = $state(false)
+  // Calibración: «eight» = gesto del ocho para el sensor; «sun» = apuntar al sol de verdad y fijar el rumbo.
+  let calib = $state<'none' | 'eight' | 'sun'>('none')
+  let eightProgress = $state(0)
+  let calibMsg = $state('')
+  let accuracy = $state<number | null>(null)
+  let stopEight: (() => void) | null = null
+  let accTimer = 0
 
   let matrix: Mat3 | null = null
 
@@ -112,7 +127,55 @@
       () => (error = 'No se pudo saber dónde estás: activa la ubicación para calcular el sol.'),
       { enableHighAccuracy: true, timeout: 15000 },
     )
+    accTimer = window.setInterval(() => (accuracy = compassAccuracy()), 1000)
     draw()
+  }
+
+  function startEight() {
+    calibMsg = ''
+    calib = 'eight'
+    eightProgress = 0
+    const tracker = new CalibrationTracker()
+    stopEight?.()
+    stopEight = startCompass(lat ?? 0, lon ?? 0, (r) => {
+      tracker.add(r)
+      eightProgress = tracker.progress
+      if (tracker.done) {
+        stopEight?.()
+        stopEight = null
+        calib = 'none'
+        calibMsg = 'Brújula calibrada. Si el sol sigue sin cuadrar, usa «Con el sol».'
+      }
+    })
+  }
+
+  function startSun() {
+    calibMsg = ''
+    const now = sunNow()
+    if (!now || now.altitude < 2) {
+      calibMsg = 'Ahora el sol está bajo el horizonte: calibra con el sol cuando se vea.'
+      return
+    }
+    setNow()
+    calib = 'sun'
+  }
+
+  function sunNow() {
+    return lat != null && lon != null ? sunPosition(new Date(), lat, lon) : null
+  }
+
+  function fixSun() {
+    const now = sunNow()
+    if (!matrix || !now) return
+    offset = Math.round(offsetToCenter(rotateHeading(matrix, -decl), now.azimuth) * 2) / 2
+    calib = 'none'
+    calibMsg = 'Rumbo ajustado ' + (offset > 0 ? '+' : '') + offset + '°. Se guarda para la próxima vez.'
+  }
+
+  function cancelCalib() {
+    stopEight?.()
+    stopEight = null
+    calib = 'none'
   }
 
   function draw() {
@@ -168,6 +231,23 @@
       ctx.arc(q.x, q.y, 4, 0, Math.PI * 2)
       ctx.fill()
       label(ctx, String(p.minutes / 60).padStart(2, '0') + 'h', q.x, q.y - 10)
+    }
+
+    if (calib === 'sun') {
+      // Punto de mira en el centro: ahí hay que poner el sol de verdad.
+      ctx.strokeStyle = '#fff'
+      ctx.lineWidth = 2
+      ctx.beginPath()
+      ctx.arc(w / 2, h / 2, 22, 0, Math.PI * 2)
+      ctx.moveTo(w / 2 - 36, h / 2)
+      ctx.lineTo(w / 2 - 10, h / 2)
+      ctx.moveTo(w / 2 + 10, h / 2)
+      ctx.lineTo(w / 2 + 36, h / 2)
+      ctx.moveTo(w / 2, h / 2 - 36)
+      ctx.lineTo(w / 2, h / 2 - 10)
+      ctx.moveTo(w / 2, h / 2 + 10)
+      ctx.lineTo(w / 2, h / 2 + 36)
+      ctx.stroke()
     }
 
     // El sol a la hora elegida (o una flecha hacia él si está fuera de la pantalla)
@@ -227,6 +307,8 @@
 
   onDestroy(() => {
     cancelAnimationFrame(raf)
+    clearInterval(accTimer)
+    stopEight?.()
     stopOrientation?.()
     stream?.getTracks().forEach((t) => t.stop())
   })
@@ -261,9 +343,28 @@
       </div>
     {/if}
     {#if error}<p class="warn overlay">{error}</p>{/if}
+    {#if calib === 'eight'}
+      <div class="calib">
+        <div class="eight" aria-hidden="true">∞</div>
+        <p>
+          Mueve el móvil dibujando un ocho grande en el aire, girando la muñeca en todas direcciones, hasta llenar la
+          barra. Lejos de metales, imanes y del coche.
+        </p>
+        <progress max="1" value={eightProgress}></progress>
+        <button type="button" onclick={cancelCalib}>Cancelar</button>
+      </div>
+    {:else if calib === 'sun'}
+      <div class="calib bottom">
+        <p>Pon el sol de verdad dentro del círculo del centro (sin mirarlo directamente) y pulsa «Ya».</p>
+        <div class="row">
+          <button type="button" onclick={cancelCalib}>Cancelar</button>
+          <button type="button" class="primary" onclick={fixSun}>Ya</button>
+        </div>
+      </div>
+    {/if}
   </div>
 
-  {#if phase === 'running' && lat != null && lon != null && day}
+  {#if phase === 'running' && lat != null && lon != null && day && calib === 'none'}
     <section class="sheet">
       <div class="handles">
         <button type="button" class="link" onclick={() => (showPanel = !showPanel)}>{showPanel ? 'Ocultar' : 'Día y hora'}</button>
@@ -271,14 +372,26 @@
       </div>
       {#if showSettings}
         <div class="settings">
+          <div class="row wrap">
+            <strong>Calibrar la brújula</strong>
+            {#if accuracy != null}
+              <span class="acc acc{accuracy}">precisión {['sin fiar', 'baja', 'media', 'alta'][accuracy] ?? '?'}</span>
+            {/if}
+          </div>
+          <div class="row">
+            <button type="button" onclick={startEight}>∞ Hacer el ocho</button>
+            <button type="button" onclick={startSun}>☀ Con el sol</button>
+          </div>
+          {#if calibMsg}<p class="muted">{calibMsg}</p>{/if}
           <p class="muted">
             Si ahora mismo ves el sol y el dibujo no cae encima, corrige el rumbo (la brújula del móvil se desvía) y el
             campo de visión (si el recorrido sale más grande o más pequeño que la realidad).
           </p>
           <label>
             Rumbo: {offset > 0 ? '+' : ''}{offset}°
-            <input type="range" min="-30" max="30" step="1" bind:value={offset} />
+            <input type="range" min="-90" max="90" step="0.5" bind:value={offset} />
           </label>
+          {#if offset}<button type="button" class="link" onclick={() => (offset = 0)}>Quitar el ajuste de rumbo</button>{/if}
           <label>
             Campo de visión: {fov}°
             <input type="range" min="40" max="100" step="1" bind:value={fov} />
@@ -346,6 +459,10 @@
   .title small {
     opacity: 0.75;
   }
+  .sheet {
+    max-height: 48dvh;
+    overflow-y: auto;
+  }
   .handles {
     display: flex;
     justify-content: space-between;
@@ -372,5 +489,72 @@
   .muted {
     opacity: 0.75;
     font-size: 0.85rem;
+  }
+  .row {
+    display: flex;
+    gap: 0.5rem;
+    align-items: center;
+  }
+  .row button {
+    flex: 1;
+  }
+  .row.wrap {
+    justify-content: space-between;
+  }
+  .acc {
+    font-size: 0.8rem;
+    padding: 0.1rem 0.5rem;
+    border-radius: 8px;
+    background: #555;
+  }
+  .acc0,
+  .acc1 {
+    background: #b3412f;
+  }
+  .acc2 {
+    background: #a8761a;
+  }
+  .acc3 {
+    background: #2e7d4f;
+  }
+  .calib {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-content: center;
+    gap: 1rem;
+    padding: 1.5rem;
+    text-align: center;
+    color: #fff;
+    background: rgba(0, 0, 0, 0.6);
+  }
+  .calib.bottom {
+    inset: auto 0 0 0;
+    background: rgba(0, 0, 0, 0.7);
+  }
+  .calib button:not(.primary) {
+    color: var(--text);
+  }
+  .calib .row {
+    justify-content: center;
+  }
+  .calib progress {
+    width: 100%;
+    height: 14px;
+    accent-color: var(--accent);
+  }
+  .eight {
+    font-size: 5rem;
+    line-height: 1;
+    animation: swing 2.4s ease-in-out infinite;
+  }
+  @keyframes swing {
+    0%,
+    100% {
+      transform: rotate(-25deg) translateX(-20px);
+    }
+    50% {
+      transform: rotate(25deg) translateX(20px);
+    }
   }
 </style>

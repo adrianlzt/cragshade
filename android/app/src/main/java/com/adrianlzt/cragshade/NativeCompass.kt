@@ -27,6 +27,11 @@ class NativeCompass(context: Context, private val web: WebView) : SensorEventLis
     private var users = 0
     private var paused = false
     private var lastSent = 0L
+    @Volatile private var acc = -1
+
+    /** SensorManager.SENSOR_STATUS_*: 0 sin fiar, 1 baja, 2 media, 3 alta; -1 si aún no se sabe. */
+    @JavascriptInterface
+    fun accuracy(): Int = acc
 
     @JavascriptInterface
     fun available(): Boolean = sensors.getDefaultSensor(Sensor.TYPE_ROTATION_VECTOR) != null
@@ -66,6 +71,7 @@ class NativeCompass(context: Context, private val web: WebView) : SensorEventLis
     }
 
     override fun onSensorChanged(event: SensorEvent) {
+        acc = event.accuracy
         val now = SystemClock.uptimeMillis()
         if (now - lastSent < 33) return
         lastSent = now
@@ -79,7 +85,9 @@ class NativeCompass(context: Context, private val web: WebView) : SensorEventLis
         web.evaluateJavascript(js, null)
     }
 
-    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {}
+    override fun onAccuracyChanged(sensor: Sensor?, accuracy: Int) {
+        acc = accuracy
+    }
 
     companion object {
         private const val DEG = 180.0 / PI

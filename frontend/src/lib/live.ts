@@ -91,6 +91,22 @@ export function rotateHeading(r: Mat3, deg: number): Mat3 {
   ]
 }
 
+/** Azimut (grados) hacia el que mira la cámara trasera, en el marco de la matriz. */
+export function cameraAzimuth(r: Mat3): number {
+  // Cámara = -z del móvil → en la Tierra: -(columna z) = (-r[2], -r[5], -r[8]) = (este, norte, arriba).
+  const az = Math.atan2(-r[2], -r[5]) / RAD
+  return (az + 360) % 360
+}
+
+/**
+ * Ajuste de rumbo para que un astro en `azimuth` caiga en el centro de la pantalla con la matriz `r`
+ * (calibrar apuntando la cámara al sol de verdad). Entre -180 y 180.
+ */
+export function offsetToCenter(r: Mat3, azimuth: number): number {
+  const d = azimuth - cameraAzimuth(r)
+  return ((((d + 180) % 360) + 360) % 360) - 180
+}
+
 /** Punto del borde de la pantalla en la dirección de un punto fuera de ella (para la flecha). */
 export function edgePoint(p: Projected, width: number, height: number, margin = 28): { x: number; y: number; angle: number } {
   const cx = width / 2, cy = height / 2
