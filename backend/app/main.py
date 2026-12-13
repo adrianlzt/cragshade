@@ -22,6 +22,21 @@ storage = from_env()
 if isinstance(storage, LocalStorage):
     app.mount("/media", StaticFiles(directory=storage.root), name="media")
 
+
+
+@app.middleware("http")
+async def cache_headers(request: Request, call_next):
+    """Sin esto, el WebView de la app Android sigue usando el index.html viejo (y su JS) tras desplegar."""
+    response = await call_next(request)
+    path = request.url.path
+    if path.startswith("/assets/"):
+        # Vite pone un hash en el nombre: no cambian nunca.
+        response.headers.setdefault("Cache-Control", "public, max-age=31536000, immutable")
+    elif not path.startswith(("/api", "/media")):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
+
+
 MAX_UPLOAD_BYTES = 40 * 1024 * 1024
 # El borrado no tiene autenticación: solo para desarrollo.
 ALLOW_DELETE = os.environ.get("CRAGSHADE_ALLOW_DELETE") == "1"
