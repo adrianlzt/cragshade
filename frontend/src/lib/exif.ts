@@ -35,6 +35,41 @@ function gpano(raw: Raw, key: string): unknown {
   return ns?.[key] ?? raw[key]
 }
 
+/**
+ * Coordenada XMP de EXIF ("40,25.008N", "40,25,0.48N" o "40.4168"), como la escriben algunas apps de
+ * panorámicas que guardan la ubicación solo en el XMP y no en el EXIF.
+ */
+export function parseXmpCoord(v: unknown): number | null {
+  if (typeof v === 'number') return Number.isFinite(v) ? v : null
+  if (typeof v !== 'string') return null
+  const m = v.trim().match(/^(-?[\d.]+)(?:,([\d.]+))?(?:,([\d.]+))?\s*([NSEW])?$/i)
+  if (!m) return null
+  const value = parseFloat(m[1]) + (m[2] ? parseFloat(m[2]) / 60 : 0) + (m[3] ? parseFloat(m[3]) / 3600 : 0)
+  if (!Number.isFinite(value)) return null
+  return m[4] && /[SW]/i.test(m[4]) ? -value : value
+}
+
+/** Número EXIF que puede venir como racional en texto ("6500/10"). */
+function rational(v: unknown): number | null {
+  if (typeof v === 'string' && v.includes('/')) {
+    const [a, b] = v.split('/').map(Number)
+    return b ? a / b : null
+  }
+  return num(v)
+}
+
+/** Ubicación: la del EXIF (exifr.gps) y, si no hay, la del XMP (exif:GPSLatitude / exif:GPSLongitude). */
+export function locationFromRaw(raw: Raw, gps: { latitude: number; longitude: number } | null | undefined) {
+  if (gps && Number.isFinite(gps.latitude) && Number.isFinite(gps.longitude)) {
+    return { lat: gps.latitude, lon: gps.longitude }
+  }
+  const exifNs = raw.exif as Raw | undefined
+  const lat = parseXmpCoord(exifNs?.GPSLatitude ?? raw.GPSLatitude)
+  const lon = parseXmpCoord(exifNs?.GPSLongitude ?? raw.GPSLongitude)
+  if (lat == null || lon == null || Math.abs(lat) > 90 || Math.abs(lon) > 180) return { lat: null, lon: null }
+  return { lat, lon }
+}
+
 export function imageSize(url: string): Promise<{ width: number; height: number }> {
   return new Promise((resolve, reject) => {
     const img = new Image()
@@ -72,10 +107,11 @@ export async function readPhotoMeta(file: File, url: string): Promise<PhotoMeta>
     gps = null
   }
   const { width, height } = await imageSize(url)
+  const { lat, lon } = locationFromRaw(raw, gps)
   return {
-    lat: gps && Number.isFinite(gps.latitude) ? gps.latitude : null,
-    lon: gps && Number.isFinite(gps.longitude) ? gps.longitude : null,
-    alt: num(raw.GPSAltitude),
+    lat,
+    lon,
+    alt: rational(raw.GPSAltitude),
     dateRaw: str(raw.DateTimeOriginal) ?? str(raw.CreateDate) ?? str(raw.DateTime),
     dateOffset: str(raw.OffsetTimeOriginal) ?? str(raw.OffsetTime),
     poseHeading: num(gpano(raw, 'PoseHeadingDegrees')),
