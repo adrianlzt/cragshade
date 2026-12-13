@@ -31,6 +31,7 @@ import java.util.concurrent.Executors
  */
 class MainActivity : Activity() {
     private lateinit var web: WebView
+    private lateinit var compass: NativeCompass
     private val base = Uri.parse(BuildConfig.BASE_URL)
     private val io = Executors.newSingleThreadExecutor()
 
@@ -63,11 +64,23 @@ class MainActivity : Activity() {
             // La web oculta el aviso de «bájate la app» si ve esta marca.
             userAgentString = userAgentString + " CragShadeApp/" + BuildConfig.VERSION_NAME
         }
+        compass = NativeCompass(this, web)
+        web.addJavascriptInterface(compass, "CragShadeNative")
         web.webViewClient = Client()
         web.webChromeClient = Chrome()
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
         if (!handleShare(intent) && savedInstanceState == null) web.loadUrl(base.toString())
+    }
+
+    override fun onPause() {
+        super.onPause()
+        compass.onPause()
+    }
+
+    override fun onResume() {
+        super.onResume()
+        compass.onResume()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -197,6 +210,10 @@ class MainActivity : Activity() {
     // --- WebView ----------------------------------------------------------------------------------------
 
     private inner class Client : WebViewClient() {
+        override fun onPageStarted(view: WebView, url: String?, favicon: android.graphics.Bitmap?) {
+            compass.reset()
+        }
+
         override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
             val url = request.url
             if (url.host == base.host) return false

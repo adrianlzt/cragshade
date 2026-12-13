@@ -49,6 +49,21 @@ export function cameraHeading(alpha: number, beta: number, gamma: number): { hea
   return { heading: norm360(Math.atan2(east, north) / RAD), horizontal: Math.hypot(east, north) }
 }
 
+interface NativeCompassBridge {
+  available(): boolean
+  startCompass(): void
+  stopCompass(): void
+}
+
+function nativeCompass(): NativeCompassBridge | null {
+  const n = (window as unknown as { CragShadeNative?: NativeCompassBridge }).CragShadeNative
+  try {
+    return n && n.available() ? n : null
+  } catch {
+    return null
+  }
+}
+
 export function isIOS(): boolean {
   return typeof (DeviceOrientationEvent as unknown as { requestPermission?: unknown }).requestPermission === 'function'
 }
@@ -94,7 +109,13 @@ export function startCompass(lat: number, lon: number, onReading: (r: CompassRea
 
   const type = ios ? 'deviceorientation' : 'deviceorientationabsolute'
   window.addEventListener(type, handler)
-  return () => window.removeEventListener(type, handler)
+  // En la app Android el WebView no da este evento: lo genera la app con el sensor del sistema.
+  const native = nativeCompass()
+  native?.startCompass()
+  return () => {
+    window.removeEventListener(type, handler)
+    native?.stopCompass()
+  }
 }
 
 /** Espera la primera lectura válida; null si no llega (escritorio, Firefox, sin sensor). */
