@@ -10,18 +10,37 @@ from typing import Annotated, Literal
 
 from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
 from pydantic import BaseModel, Field
+from fastapi.responses import StreamingResponse
 from fastapi.staticfiles import StaticFiles
 from pathlib import Path
 from PIL import UnidentifiedImageError
 
 from . import db
 from .images import make_derivatives
-from .storage import LocalStorage, from_env
+from .storage import CACHE_CONTROL, LocalStorage, S3Storage, from_env
 
 app = FastAPI(title="CragShade")
 storage = from_env()
 if isinstance(storage, LocalStorage):
     app.mount("/media", StaticFiles(directory=storage.root), name="media")
+elif isinstance(storage, S3Storage):
+
+    @app.get("/media/{key:path}")
+    def media(key: str):
+        """Fotos del bucket servidas por la app (ver CRAGSHADE_MEDIA_URL en storage.py)."""
+        if ".." in key.split("/"):
+            raise HTTPException(404)
+        obj = storage.get(key)
+        if obj is None:
+            raise HTTPException(404)
+        headers = {"Cache-Control": CACHE_CONTROL, "Content-Length": str(obj["ContentLength"])}
+        if obj.get("ETag"):
+            headers["ETag"] = obj["ETag"]
+        return StreamingResponse(
+            obj["Body"].iter_chunks(64 * 1024),
+            media_type=obj.get("ContentType") or "application/octet-stream",
+            headers=headers,
+        )
 
 
 

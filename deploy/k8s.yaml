@@ -101,6 +101,10 @@ spec:
           env:
             - name: CRAGSHADE_DATA
               value: /data
+            # Las fotos las sirve la app (proxy de R2 en /media), no el dominio público del bucket: Cloudflare
+            # queda bloqueado en España durante los partidos de LaLiga. Tiene prioridad sobre el del Secret.
+            - name: CRAGSHADE_MEDIA_URL
+              value: https://cragshade.k8s.adrianlzt.com
           envFrom:
             - secretRef:
                 name: cragshade-s3

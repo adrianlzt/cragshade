@@ -26,6 +26,10 @@ def test_s3_put_url_delete(tmp_path: Path, monkeypatch):
     assert obj["CacheControl"] == CACHE_CONTROL
     assert store.url("abc/web.jpg") == "https://media.example.com/media/abc/web.jpg"
 
+    got = store.get("abc/web.jpg")
+    assert got["Body"].read() == b"jpeg" and got["ContentType"] == "image/jpeg"
+    assert store.get("nada/web.jpg") is None
+
     store.delete_prefix("abc/")
     left = [o["Key"] for o in s3.list_objects_v2(Bucket="fotos")["Contents"]]
     assert left == ["media/abd/web.jpg"]

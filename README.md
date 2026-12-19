@@ -89,7 +89,10 @@ al lado en `keystore-password` y en gopass `cragshade/apk-signing`; copia del ke
 
 ### Almacenamiento (Cloudflare R2)
 
-En producción las fotos van a R2 (`media/<id>/{web,thumb}.jpg`, servidas desde el dominio público del bucket) y
+En producción las fotos van a R2 (`media/<id>/{web,thumb}.jpg`). Las sirve la propia app en `/media/...` leyendo del
+bucket (`CRAGSHADE_MEDIA_URL=https://cragshade.k8s.adrianlzt.com` en `deploy/k8s.yaml`): el dominio público del bucket va
+por IPs de Cloudflare que Movistar, Orange, Digi, MásMóvil… bloquean durante los partidos de LaLiga (las peticiones se
+quedan colgadas; comprobar en https://hayahora.futbol). Y
 Litestream replica la SQLite al mismo bucket (`litestream/`). Al arrancar en un volumen vacío, el init container
 restaura la base de datos. Sin `CRAGSHADE_S3_BUCKET` la app guarda en disco (desarrollo).
 El original solo se guarda con `CRAGSHADE_KEEP_ORIGINAL=1`.

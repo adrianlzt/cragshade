@@ -3,7 +3,10 @@
 Variables de entorno para S3:
   CRAGSHADE_S3_BUCKET      nombre del bucket (si está, se usa S3)
   CRAGSHADE_S3_ENDPOINT    p. ej. https://<account_id>.r2.cloudflarestorage.com
-  CRAGSHADE_MEDIA_URL      URL pública del bucket, p. ej. https://cragshade-media.adrianlzt.com
+  CRAGSHADE_MEDIA_URL      URL pública de las fotos. Producción usa la de la propia app
+                           (https://cragshade.k8s.adrianlzt.com), que las sirve desde el bucket en /media: el
+                           dominio público del bucket va por IPs de Cloudflare que las operadoras españolas
+                           bloquean durante los partidos de LaLiga.
   AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY
 """
 
@@ -58,6 +61,17 @@ class S3Storage:
             self.prefix + key,
             ExtraArgs={"ContentType": content_type, "CacheControl": CACHE_CONTROL},
         )
+
+    def get(self, key: str) -> dict | None:
+        """El objeto (con Body en streaming) o None si no existe."""
+        from botocore.exceptions import ClientError
+
+        try:
+            return self.client.get_object(Bucket=self.bucket, Key=self.prefix + key)
+        except ClientError as e:
+            if e.response.get("Error", {}).get("Code") in ("NoSuchKey", "404"):
+                return None
+            raise
 
     def delete_prefix(self, prefix: str) -> None:
         pages = self.client.get_paginator("list_objects_v2").paginate(Bucket=self.bucket, Prefix=self.prefix + prefix)
