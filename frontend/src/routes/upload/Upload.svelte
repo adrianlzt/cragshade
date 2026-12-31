@@ -32,7 +32,8 @@
   let meta = $state<PhotoMeta | null>(null)
 
   let alias = $state(loadAlias())
-  let wallName = $state('')
+  // #/upload?wall=…: quien enlaza aquí (la ficha de un sector en el proxy de 8a.nu) ya sabe qué pared es.
+  let wallName = $state((new URLSearchParams(location.hash.split('?')[1] ?? '').get('wall') ?? '').slice(0, 80))
   let lat = $state<number | null>(null)
   let lon = $state<number | null>(null)
   let day = $state('')
