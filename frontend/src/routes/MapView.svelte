@@ -45,7 +45,7 @@
         for (const p of photos) {
           const html = `<a class="cs-popup" href="#/photo/${p.id}">
               <img src="${p.thumb_url}" alt="" loading="lazy" />
-              <strong>${escape(p.wall_name)}</strong><small>por ${escape(p.alias)}</small></a>`
+              <strong>${escape(p.wall_name)}</strong><small>desde ${escape(p.alias)}</small></a>`
           L.marker([p.lat, p.lon], { icon: dotIcon() }).bindPopup(html, { minWidth: 200 }).addTo(cluster)
         }
       })

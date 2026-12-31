@@ -69,7 +69,7 @@
     <div class="title">
       {#if photo}
         <strong>{photo.wall_name}</strong>
-        <small>por {photo.alias} · {METHOD[photo.orientation_method]}{photo.orientation_residual_deg != null
+        <small>desde {photo.alias} · {METHOD[photo.orientation_method]}{photo.orientation_residual_deg != null
             ? ` (±${photo.orientation_residual_deg.toFixed(0)}°)`
             : ''}</small>
       {:else}

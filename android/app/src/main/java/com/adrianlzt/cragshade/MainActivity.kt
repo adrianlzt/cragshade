@@ -72,7 +72,7 @@ class MainActivity : Activity() {
         web.webChromeClient = Chrome()
 
         if (savedInstanceState != null) web.restoreState(savedInstanceState)
-        if (!handleShare(intent) && savedInstanceState == null) web.loadUrl(base.toString())
+        if (!handleShare(intent) && savedInstanceState == null && !handleLink(intent)) web.loadUrl(base.toString())
     }
 
     override fun onPause() {
@@ -87,7 +87,7 @@ class MainActivity : Activity() {
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
-        handleShare(intent)
+        if (!handleShare(intent)) handleLink(intent)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -98,6 +98,17 @@ class MainActivity : Activity() {
     @Deprecated("Deprecated in Java")
     override fun onBackPressed() {
         if (web.canGoBack()) web.goBack() else @Suppress("DEPRECATION") super.onBackPressed()
+    }
+
+    // --- Enlaces a la web (desde el navegador o una notificación) ----------------------------------------
+
+    private fun handleLink(intent: Intent?): Boolean {
+        val url = intent?.data ?: return false
+        if (intent.action != Intent.ACTION_VIEW || url.scheme != "https" || url.host != base.host) return false
+        // Si solo cambia lo de detrás de «#», el WebView no recarga y la web no vería los datos nuevos.
+        val fresh = base.buildUpon().path("/").appendQueryParameter("abrir", System.currentTimeMillis().toString())
+        web.loadUrl(fresh.encodedFragment(url.encodedFragment).build().toString())
+        return true
     }
 
     // --- «Compartir» desde la galería -------------------------------------------------------------------

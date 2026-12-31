@@ -68,6 +68,9 @@ La app es la web en un WebView (`MainActivity.kt`) con dos añadidos:
   subida (orientar, publicar) es el de la web, sin duplicar nada.
 - «Compartir» una foto desde la galería → abre `#/upload?shared=…` y la web la recoge de `/__app/shared.jpg`, que
   intercepta la app.
+- Los enlaces a `https://cragshade.k8s.adrianlzt.com/#/…` se abren en la app (App Links; la web lo confirma en
+  `frontend/public/.well-known/assetlinks.json`, con la huella del keystore). `#/upload?wall=…&alias=…` deja puestos la
+  pared y la vía que queda detrás: lo usa el proxy de 8a.nu.
 - Añade `CragShadeApp/<versión>` al user agent; la web oculta entonces los avisos de «bájate la app»
   (`frontend/src/lib/androidApp.ts`). En navegadores Android se ofrece el APK, sobre todo si la foto llega sin GPS.
 

@@ -39,6 +39,16 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Los enlaces a la web (subir una foto, ver una) se abren aquí: la web lo confirma en
+                 /.well-known/assetlinks.json. Solo «/», para que /cragshade.apk lo siga bajando el navegador. -->
+            <intent-filter android:autoVerify="true">
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="https" />
+                <data android:host="cragshade.k8s.adrianlzt.com" />
+                <data android:path="/" />
+            </intent-filter>
             <!-- «Compartir» una foto desde la galería. -->
             <intent-filter android:label="@string/share_label">
                 <action android:name="android.intent.action.SEND" />

@@ -1,0 +1,14 @@
+[
+  {
+    "relation": [
+      "delegate_permission/common.handle_all_urls"
+    ],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "com.adrianlzt.cragshade",
+      "sha256_cert_fingerprints": [
+        "4D:1A:77:81:32:D6:75:A7:23:7A:3A:E1:D8:6C:FD:E5:5E:27:6B:2E:F0:57:5D:9A:3C:13:59:8D:C2:82:D3:EC"
+      ]
+    }
+  }
+]

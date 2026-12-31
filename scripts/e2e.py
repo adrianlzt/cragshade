@@ -41,8 +41,8 @@ def main():
 
         page.goto(f"{BASE}/#/upload")
         page.set_input_files("input[type=file]", SAMPLE)
-        page.wait_for_selector("text=Tu alias")
-        page.fill("input[autocomplete=nickname]", "e2e")
+        page.wait_for_selector("text=Vía que tienes detrás")
+        page.fill("input[maxlength="40"]", "e2e")
         page.fill("input[placeholder^='p. ej.']", "Pared de prueba")
         page.screenshot(path=OUT / "2-details.png", full_page=True)
         page.click("button:has-text('Siguiente')")

@@ -14,8 +14,6 @@
   import OrientCompass from './OrientCompass.svelte'
   import OrientSun from './OrientSun.svelte'
 
-  const ALIAS_KEY = 'cragshade.alias'
-
   // Con /photo/:id/edit se corrige una foto ya subida: mismos pasos, sin elegir fichero.
   let { params = {} }: { params?: { id?: string } } = $props()
   const editId = params.id ?? null
@@ -31,9 +29,11 @@
   let url = $state('')
   let meta = $state<PhotoMeta | null>(null)
 
-  let alias = $state(loadAlias())
-  // #/upload?wall=…: quien enlaza aquí (la ficha de un sector en el proxy de 8a.nu) ya sabe qué pared es.
-  let wallName = $state((new URLSearchParams(location.hash.split('?')[1] ?? '').get('wall') ?? '').slice(0, 80))
+  // #/upload?wall=…&alias=…: quien enlaza aquí (un sector en el proxy de 8a.nu) ya sabe qué pared es y qué vía hay detrás.
+  const given = new URLSearchParams(location.hash.split('?')[1] ?? '')
+  // El alias es la vía que queda detrás de quien hace la foto: cambia en cada una, así que no se recuerda.
+  let alias = $state((given.get('alias') ?? '').slice(0, 40))
+  let wallName = $state((given.get('wall') ?? '').slice(0, 80))
   let lat = $state<number | null>(null)
   let lon = $state<number | null>(null)
   let day = $state('')
@@ -45,14 +45,6 @@
   let adjust = $state(0)
   let residual = $state<number | null>(null)
   let accuracy = $state<number | null>(null)
-
-  function loadAlias() {
-    try {
-      return localStorage.getItem(ALIAS_KEY) ?? ''
-    } catch {
-      return ''
-    }
-  }
 
   const tz = $derived(lat != null && lon != null ? tzFor(lat, lon) : Intl.DateTimeFormat().resolvedOptions().timeZone)
   const capturedAt = $derived.by(() => {
@@ -181,11 +173,6 @@
     busy = true
     error = ''
     try {
-      try {
-        localStorage.setItem(ALIAS_KEY, alias.trim())
-      } catch {
-        /* almacenamiento no disponible */
-      }
       const photo = await createPhoto({
         image: file,
         alias: alias.trim(),
@@ -263,7 +250,7 @@
       {#if androidBrowser()}<AndroidAppNote />{/if}
     {:else if step === 'details'}
       <div class="form">
-        <label>Tu alias <input bind:value={alias} maxlength="40" autocomplete="nickname" /></label>
+        <label>Vía que tienes detrás <input bind:value={alias} maxlength="40" autocomplete="off" /></label>
         <label>Pared / sector <input bind:value={wallName} maxlength="80" placeholder="p. ej. La Pedriza · El Yelmo" /></label>
         <fieldset>
           <legend>Ubicación {meta?.lat != null ? '(de la foto)' : ''}</legend>
